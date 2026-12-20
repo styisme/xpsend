@@ -1039,6 +1039,8 @@ static void handle_upload(XCONN *c, const char *qs, int clen, int chunked, int v
     /* 令牌一次性：官方收端拿到即作废，重放同一个 token 一律 403 */
     sf->token[0] = 0;
 
+    /* 保存目录可能在运行期间被删掉、或者 ini 里写的是多级路径：开文件前先补齐 */
+    xp_ensure_dir(xp_save_dir());
     fh = CreateFileA(sf->outpath, GENERIC_WRITE, 0, NULL,
                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (fh == INVALID_HANDLE_VALUE) {

@@ -51,6 +51,7 @@ XPSend is an **independent Win32 implementation** of the LocalSend protocol, wri
 - Instant speed and ETA sampling every 250 ms.
 - **Chinese + English UI** (`lang=auto|zh|en`), 206 static entries, coverage checked by `tools/gen_lang.py`.
 - **QR code of the local address** with a self-written encoder (byte mode / ECC-L / v1–v6).
+- **Simple mode (1.4.0)**: an official-LocalSend-style three-tab layout (Receive / Send / Settings) with `Ctrl+1/2/3` page switching, toggled from the Device menu or `simple_ui=1`, switchable with the classic group-box layout at any time.
 
 ### 🧰 CLI and automation
 - `--send` headless send, `--serve` headless receiver, `--share` publish a download URL, `--min` start minimized; exit codes 0–4 for scripting.

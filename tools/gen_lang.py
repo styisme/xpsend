@@ -294,6 +294,28 @@ T = {
 
 # ---- 补充条目（dict 尾部若有格式差异，统一放这里最省事）----
 T.update({
+# 简易模式（仿 LocalSend 三页签）
+"接收": "Receive",
+"设置": "Settings",
+"未在接收": "Not receiving",
+"正在接收：%s": "Receiving: %s",
+"接收完成：%s": "Received: %s",
+"服务已停止，点“启动服务”开始接收": "Service stopped - click Start service to receive",
+"%s  ·  端口 %d\r\n保存到 %s": "%s  ·  port %d\r\nSaving to %s",
+"附近的设备（选中后点发送，或直接双击）":
+    "Nearby devices (select one and hit Send, or double-click)",
+"待发送文件": "Files to send",
+"把文件拖进窗口，或点“添加文件”": "Drag files into the window, or click Add file",
+"刷新": "Refresh",
+"添加 IP": "Add IP",
+"打开接收目录": "Open folder",
+"关于": "About",
+"打开配置文件": "Open config",
+"本机二维码": "QR code",
+"简易模式（取消勾选回到经典布局）": "Simple mode (uncheck for classic layout)",
+"简易模式（仿 LocalSend 布局）": "Simple mode (LocalSend-style layout)",
+"XPSend %s，与 LocalSend %s 协议互通。\r\n手机或电脑装官方 LocalSend 即可自动发现本机；\r\n勾上“最小化到托盘”，关窗口后仍会在后台收文件。":
+    "XPSend %s, wire-compatible with LocalSend %s.\r\nOfficial LocalSend apps find this PC automatically;\r\ntick \"Minimize to tray\" to keep receiving after closing.",
 "无法初始化 Winsock（wsock32.dll）。\r\n\r\nWindows 95 需要安装 TCP/IP 协议栈；\r\n若已安装仍报错，请检查系统目录下的 wsock32.dll 是否完整。":
     "Cannot init Winsock (wsock32.dll).\r\n\r\nWindows 95 needs a TCP/IP stack installed;\r\nif it is installed, check wsock32.dll in the system directory.",
 })

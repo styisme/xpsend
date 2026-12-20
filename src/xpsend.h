@@ -103,6 +103,7 @@ typedef struct {
     int  sound;                 /* 完成时提示音 */
     char trusted[512];          /* 信任设备指纹，逗号分隔，自动接收 */
     char lang[8];               /* 界面语言：auto（按系统）/ zh / en */
+    int  simpleUi;              /* 简易模式：0=古典分组框布局 1=仿 LocalSend 分页布局 */
 } XP_CFG;
 
 extern XP_CFG     g_cfg;
@@ -305,6 +306,7 @@ void  cfg_save(void);
 void  cfg_defaults(void);
 void  xp_log(const char *fmt, ...);
 const char *xp_save_dir(void);
+void xp_ensure_dir(const char *path);
 
 /* 杂项工具（xpcrt.c / xpmain.c） */
 const char *mime_type(const char *name);   /* 扩展名 -> MIME，未知返回 octet-stream */

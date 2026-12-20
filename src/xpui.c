@@ -17,6 +17,7 @@
 #define ID_PIN        1007
 #define ID_AUTOBOOT   1008
 #define ID_TRAYCHK    1009
+#define ID_CHK_SIMPLE 1010
 
 #define ID_PEERS      1100
 #define ID_XFERS      1101
@@ -28,14 +29,23 @@
 #define ID_CANCEL     1204
 #define ID_REFRESH    1205
 #define ID_ADDIP      1206
+#define ID_BTN_REFRESH 1207
+#define ID_BTN_ADDIP  1208
+#define ID_BTN_OPENDIR 1209
+#define ID_BTN_ABOUT  1210
+#define ID_BTN_INI    1211
+#define ID_BTN_QR     1212
 
 #define ID_LOG        1300
 #define ID_STATUS     1301
+#define ID_PROG       1302
 
 #define ID_GRP_LOCAL  1400
 #define ID_GRP_PEERS  1401
 #define ID_GRP_XFER   1402
 #define ID_GRP_LOG    1403
+
+#define ID_TABS       1500
 
 #define IDM_ADDFILE   2001
 #define IDM_ADDDIR    2002
@@ -56,6 +66,10 @@
 #define IDM_TOGGLESRV 2041
 #define IDM_LANG_ZH   2050
 #define IDM_LANG_EN   2051
+#define IDM_SIMPLEUI  2060
+#define IDM_PAGE1     2100
+#define IDM_PAGE2     2101
+#define IDM_PAGE3     2102
 
 #define CLS_MAIN      "XPSendMainWnd"
 #define CLS_IPDLG     "XPSendIpDlg"
@@ -69,6 +83,14 @@ static HWND  g_hPeers, g_hXfers, g_hLog, g_hStatus;
 static HWND  g_hBtnAddFile, g_hBtnAddDir, g_hBtnClear, g_hBtnSend, g_hBtnCancel;
 static HWND  g_hLblAlias, g_hLblPort, g_hLblSave;
 static HFONT g_font = NULL;
+
+/* ---- 简易模式（仿 LocalSend 三页签）专用句柄 ---- */
+static HWND  g_hTabs, g_hBig, g_hInfo, g_hProg, g_hCap1, g_hCap2, g_hHint;
+static HWND  g_hBtnRefresh, g_hBtnAddIp, g_hBtnOpenDir;
+static HWND  g_hBtnAbout, g_hBtnIni, g_hBtnQr, g_hChkSimple, g_hSetTip;
+static HFONT g_fontB = NULL;
+static int   g_page = 0;              /* 0=接收 1=发送 2=设置 */
+static HACCEL g_hAccel = NULL;         /* 简易模式切页加速键表 */
 
 static int   g_rowmap[XP_MAX_XFER];   /* 传输索引 -> listview 行，-1 表示未插入 */
 
@@ -228,6 +250,46 @@ void ui_refresh_peers(void)
     }
 }
 
+/* ================================================ 简易模式状态显示 === */
+/* 简易模式的"接收"页只有一块大字状态 + 一条进度条，这里从传输表里挑
+ * 最值得显示的那一条：优先正在接收的，其次最近一个收完的。 */
+static void simple_update_state(void)
+{
+    int i, act = -1, lastDone = -1, p = 0;
+    char buf[360], ips[128];
+
+    if (!g_cfg.simpleUi || !g_hBig) return;
+
+    xfer_lock();
+    for (i = 0; i < XP_MAX_XFER; i++) {
+        XP_XFER *x = xfer_ref(i);
+        if (!x || !x->used || x->dir != XF_RECV) continue;
+        if (x->state == XS_ACTIVE) act = i;
+        else if (x->state == XS_DONE) lastDone = i;
+    }
+    if (act >= 0) {
+        XP_XFER *x = xfer_ref(act);
+        if (x->size > 0) p = (int)((x->done * 100) / x->size);
+        xp_snprintf(buf, sizeof(buf), TR("正在接收：%s"), x->name);
+    } else if (lastDone >= 0) {
+        XP_XFER *x = xfer_ref(lastDone);
+        p = 100;
+        xp_snprintf(buf, sizeof(buf), TR("接收完成：%s"), x->name);
+    } else {
+        xp_strcpy(buf, http_srv_running() ? TR("未在接收")
+                                         : TR("服务已停止，点“启动服务”开始接收"));
+    }
+    xfer_unlock();
+
+    SetWindowTextA(g_hBig, buf);
+    SendMessage(g_hProg, PBM_SETPOS, (WPARAM)p, 0);
+
+    net_local_ip_list(ips, sizeof(ips));
+    xp_snprintf(buf, sizeof(buf), TR("%s  ·  端口 %d\r\n保存到 %s"),
+                ips, g_cfg.port, xp_save_dir());
+    SetWindowTextA(g_hInfo, buf);
+}
+
 /* ======================================================== 传输列表 === */
 
 /* 剩余时间：用当前速率估。速率还没算出来（刚起步）就先不给数字。 */
@@ -332,6 +394,7 @@ void ui_refresh_xfers(void)
     xfer_unlock();
     SendMessage(g_hXfers, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(g_hXfers, NULL, FALSE);
+    simple_update_state();
 }
 
 /* ====================================================== 接收确认 === */
@@ -409,6 +472,7 @@ static void update_service_ui(void)
         EnableWindow(GetDlgItem(g_hwnd, ID_PORT), !running);
         EnableWindow(GetDlgItem(g_hwnd, ID_ALIAS), !running);
     }
+    simple_update_state();
 }
 
 static void toggle_service(void)
@@ -1125,12 +1189,195 @@ int ui_ask_pin(char *out, int cap)
     return g_pin_ok;
 }
 
+/* ==================================================== 简易模式布局 === */
+/* 官方 LocalSend 是三个页签（接收 / 发送 / 设置）。这里用原生 Tab 控件做
+ * 同样的事：同一批控件按页重新摆位，切页签只改位置和显隐，不重建窗口，
+ * 因此刷新逻辑与经典布局完全共用一份代码。 */
+
+static void sw(HWND h, int show)
+{
+    if (h) ShowWindow(h, show ? SW_SHOW : SW_HIDE);
+}
+
+/* 经典布局下把所有"只在简易模式出现"的控件收起来 */
+static void simple_controls_off(void)
+{
+    sw(g_hTabs, 0); sw(g_hBig, 0); sw(g_hInfo, 0); sw(g_hProg, 0);
+    sw(g_hCap1, 0); sw(g_hCap2, 0); sw(g_hHint, 0);
+    sw(g_hBtnRefresh, 0); sw(g_hBtnAddIp, 0); sw(g_hBtnOpenDir, 0);
+    sw(g_hBtnAbout, 0); sw(g_hBtnIni, 0); sw(g_hBtnQr, 0);
+    sw(g_hChkSimple, 0); sw(g_hSetTip, 0);
+}
+
+/* 列宽按当前宽度重算：窗口拉大后不留下右边一片空白 */
+static void fit_peers_cols(int w)
+{
+    if (!g_hPeers || w < 200) return;
+    SendMessageA(g_hPeers, LVM_SETCOLUMNWIDTH, 0, w * 28 / 100);
+    SendMessageA(g_hPeers, LVM_SETCOLUMNWIDTH, 1, w * 30 / 100);
+    SendMessageA(g_hPeers, LVM_SETCOLUMNWIDTH, 2, w * 12 / 100);
+    SendMessageA(g_hPeers, LVM_SETCOLUMNWIDTH, 3, w - (w * 70 / 100) - 6);
+}
+
+static void fit_xfers_cols(int w)
+{
+    int name;
+    if (!g_hXfers || w < 260) return;
+    name = w - (42 + 54 + 40 + 56 + 46 + 70) - 6;
+    if (name < 90) name = 90;
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 0, 42);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 1, name);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 2, 54);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 3, 40);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 4, 56);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 5, 46);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 6, 70);
+}
+
+static void layout_simple(HWND hw)
+{
+    RECT rc, tr, dr, sr;
+    int W, H, sh = 20, x0, y0, x1, y1, pw, ph, i;
+    int peersH, listH, ly, by, r;
+
+    /* 简易模式不用分组框，改用页签 + 小标题行；日志页也收起来 */
+    for (i = ID_GRP_LOCAL; i <= ID_GRP_LOG; i++) sw(GetDlgItem(hw, i), 0);
+    sw(g_hLog, 0);
+
+    GetClientRect(hw, &rc);
+    W = rc.right;
+    H = rc.bottom;
+    SendMessage(g_hStatus, WM_SIZE, 0, 0);
+    if (g_hStatus && GetWindowRect(g_hStatus, &sr)) sh = sr.bottom - sr.top;
+    H -= sh;                       /* 状态栏占掉的底部高度 */
+
+    MoveWindow(g_hTabs, 6, 4, W - 12, H - 8, TRUE);
+    sw(g_hTabs, 1);                 /* 页签默认是隐藏的，进简易模式才露出来 */
+    GetWindowRect(g_hTabs, &tr);
+    MapWindowPoints(NULL, hw, (POINT *)&tr, 2);
+    GetClientRect(g_hTabs, &dr);
+    TabCtrl_AdjustRect(g_hTabs, FALSE, &dr);
+    x0 = tr.left + dr.left + 6;
+    y0 = tr.top + dr.top + 6;
+    x1 = tr.left + dr.right - 6;
+    y1 = tr.top + dr.bottom - 6;
+    pw = x1 - x0;
+    ph = y1 - y0;
+    if (pw < 200) pw = 200;
+    if (ph < 120) ph = 120;
+
+    /* 先全收，再按当前页放出来 */
+    sw(g_hBig, 0); sw(g_hInfo, 0); sw(g_hProg, 0); sw(g_hCap1, 0); sw(g_hCap2, 0);
+    sw(g_hHint, 0); sw(g_hPeers, 0); sw(g_hXfers, 0); sw(g_hStart, 0);
+    sw(g_hBtnAddFile, 0); sw(g_hBtnAddDir, 0); sw(g_hBtnClear, 0);
+    sw(g_hBtnSend, 0); sw(g_hBtnCancel, 0);
+    sw(g_hBtnRefresh, 0); sw(g_hBtnAddIp, 0); sw(g_hBtnOpenDir, 0);
+    sw(g_hLblAlias, 0); sw(g_hAlias, 0); sw(g_hLblPort, 0); sw(g_hPort, 0);
+    sw(g_hLblPin, 0); sw(g_hPin, 0); sw(g_hAutoAcc, 0); sw(g_hAutoBoot, 0);
+    sw(g_hTrayChk, 0); sw(g_hLblSave, 0); sw(g_hSaveDir, 0); sw(g_hBrowse, 0);
+    sw(g_hChkSimple, 0); sw(g_hBtnAbout, 0); sw(g_hBtnIni, 0); sw(g_hBtnQr, 0);
+    sw(g_hSetTip, 0);
+
+    if (g_page == 0) {
+        /* ---------------- 接收：一块大字状态 + 进度 + 列表 ---------------- */
+        listH = ph - 114 - 34;
+        if (listH < 50) listH = 50;
+        sw(g_hBig, 1); sw(g_hProg, 1); sw(g_hInfo, 1); sw(g_hXfers, 1);
+        sw(g_hStart, 1); sw(g_hBtnOpenDir, 1); sw(g_hHint, 1);
+        MoveWindow(g_hBig, x0, y0, pw, 44, TRUE);
+        MoveWindow(g_hProg, x0, y0 + 50, pw, 16, TRUE);
+        MoveWindow(g_hInfo, x0, y0 + 74, pw, 34, TRUE);
+        MoveWindow(g_hXfers, x0, y0 + 114, pw, listH, TRUE);
+        MoveWindow(g_hStart, x0, y1 - 26, 104, 24, TRUE);
+        MoveWindow(g_hBtnOpenDir, x0 + 110, y1 - 26, 104, 24, TRUE);
+        if (pw > 460) MoveWindow(g_hHint, x0 + 224, y1 - 22, pw - 224, 18, TRUE);
+        else sw(g_hHint, 0);
+        fit_xfers_cols(pw - 4);
+    } else if (g_page == 1) {
+        /* ---------------- 发送：设备在上，待发文件在下 ---------------- */
+        peersH = ph * 34 / 100;
+        if (peersH < 70) peersH = 70;
+        if (peersH > 150) peersH = 150;
+        ly = y0 + 22 + peersH + 34;
+        listH = y1 - 34 - (ly + 18);
+        if (listH < 50) listH = 50;
+
+        sw(g_hCap1, 1); sw(g_hPeers, 1); sw(g_hBtnRefresh, 1); sw(g_hBtnAddIp, 1);
+        sw(g_hCap2, 1); sw(g_hXfers, 1); sw(g_hHint, 1);
+        sw(g_hBtnAddFile, 1); sw(g_hBtnAddDir, 1); sw(g_hBtnClear, 1);
+        sw(g_hBtnSend, 1); sw(g_hBtnCancel, 1);
+
+        MoveWindow(g_hCap1, x0, y0, pw, 16, TRUE);
+        MoveWindow(g_hPeers, x0, y0 + 18, pw, peersH, TRUE);
+        MoveWindow(g_hBtnRefresh, x0, y0 + 22 + peersH, 66, 24, TRUE);
+        MoveWindow(g_hBtnAddIp, x0 + 72, y0 + 22 + peersH, 100, 24, TRUE);
+        if (pw > 320) MoveWindow(g_hHint, x0 + 184, y0 + 26 + peersH, pw - 184, 18, TRUE);
+        else sw(g_hHint, 0);
+        MoveWindow(g_hCap2, x0, ly, pw, 16, TRUE);
+        MoveWindow(g_hXfers, x0, ly + 18, pw, listH, TRUE);
+        by = y1 - 26;
+        MoveWindow(g_hBtnAddFile, x0, by, 74, 24, TRUE);
+        MoveWindow(g_hBtnAddDir, x0 + 78, by, 74, 24, TRUE);
+        MoveWindow(g_hBtnClear, x0 + 156, by, 54, 24, TRUE);
+        MoveWindow(g_hBtnSend, x0 + 214, by, 54, 24, TRUE);
+        MoveWindow(g_hBtnCancel, x0 + 272, by, 54, 24, TRUE);
+        fit_peers_cols(pw - 4);
+        fit_xfers_cols(pw - 4);
+    } else {
+        /* ---------------- 设置：一行一件事，横着排 ---------------- */
+        sw(g_hLblAlias, 1); sw(g_hAlias, 1); sw(g_hLblPort, 1); sw(g_hPort, 1);
+        sw(g_hStart, 1); sw(g_hLblPin, 1); sw(g_hPin, 1); sw(g_hAutoAcc, 1);
+        sw(g_hTrayChk, 1); sw(g_hAutoBoot, 1); sw(g_hLblSave, 1);
+        sw(g_hSaveDir, 1); sw(g_hBrowse, 1); sw(g_hChkSimple, 1); sw(g_hSetTip, 1);
+        sw(g_hBtnAbout, 1); sw(g_hBtnIni, 1); sw(g_hBtnQr, 1);
+
+        r = y0 + 4;
+        MoveWindow(g_hLblAlias, x0, r + 3, 60, 18, TRUE);
+        MoveWindow(g_hAlias, x0 + 62, r, 130, 21, TRUE);
+        MoveWindow(g_hLblPort, x0 + 202, r + 3, 36, 18, TRUE);
+        MoveWindow(g_hPort, x0 + 240, r, 50, 21, TRUE);
+        MoveWindow(g_hStart, x1 - 104, r - 2, 104, 24, TRUE);
+
+        r += 34;
+        MoveWindow(g_hLblPin, x0, r + 3, 60, 18, TRUE);
+        MoveWindow(g_hPin, x0 + 62, r, 56, 21, TRUE);
+        MoveWindow(g_hAutoAcc, x0 + 128, r + 2, 96, 18, TRUE);
+        MoveWindow(g_hTrayChk, x0 + 232, r + 2, 110, 18, TRUE);
+        if (pw > 460) MoveWindow(g_hAutoBoot, x0 + 350, r + 2, 90, 18, TRUE);
+        else sw(g_hAutoBoot, 0);
+
+        r += 34;
+        MoveWindow(g_hLblSave, x0, r + 3, 60, 18, TRUE);
+        {
+            int ew = pw - 62 - 90;
+            if (ew < 80) ew = 80;
+            MoveWindow(g_hSaveDir, x0 + 62, r, ew, 21, TRUE);
+        }
+        MoveWindow(g_hBrowse, x1 - 84, r - 1, 84, 22, TRUE);
+
+        r += 34;
+        MoveWindow(g_hChkSimple, x0, r, 300, 18, TRUE);
+        MoveWindow(g_hSetTip, x0, r + 24, pw, 54, TRUE);
+
+        by = y1 - 26;
+        MoveWindow(g_hBtnAbout, x0, by, 84, 24, TRUE);
+        MoveWindow(g_hBtnIni, x0 + 90, by, 110, 24, TRUE);
+        MoveWindow(g_hBtnQr, x0 + 206, by, 110, 24, TRUE);
+    }
+}
+
 /* ============================================================ 布局 === */
 
 static void layout(HWND hw)
 {
     RECT rc;
     int W, H, top, listH, pw, xw, by, bx, ly;
+
+    if (g_cfg.simpleUi) {          /* 简易模式：整套布局交给 layout_simple */
+        layout_simple(hw);
+        return;
+    }
+    simple_controls_off();
 
     GetClientRect(hw, &rc);
     W = rc.right;
@@ -1191,6 +1438,18 @@ static void layout(HWND hw)
         parts[2] = -1;
         SendMessage(g_hStatus, SB_SETPARTS, 3, (LPARAM)parts);
     }
+}
+
+/* 简易模式切到某一页：页签选中项、g_page、布局、状态文字一起改 */
+static void simple_goto_page(HWND hw, int page)
+{
+    if (page < 0) page = 0;
+    if (page > 2) page = 2;
+    if (page == g_page && g_hTabs) return;
+    g_page = page;
+    if (g_hTabs) SendMessage(g_hTabs, TCM_SETCURSEL, (WPARAM)page, 0);
+    layout(hw);
+    simple_update_state();
 }
 
 /* ====================================================== 创建控件 === */
@@ -1278,6 +1537,76 @@ static void create_children(HWND hw)
                 WS_CHILD | WS_VISIBLE | WS_BORDER | WS_VSCROLL | ES_MULTILINE |
                 ES_AUTOVSCROLL | ES_READONLY,
                 14, 318, 300, 100, hw, ID_LOG);
+
+    /* ---------------------------------------------- 简易模式专用控件 --- */
+    /* 页签先建，然后压到最底层：这样经典模式里那些早就建好的按钮/编辑框
+     * 永远画在页签之上，切页时不会被页签的背景吃掉。 */
+    g_hTabs = mk(WC_TABCONTROL, "", WS_CHILD, 6, 4, 200, 200, hw, ID_TABS);
+    {
+        TCITEMA ti;
+        const char *names[3];
+        int i;
+        names[0] = TR("接收");
+        names[1] = TR("发送");
+        names[2] = TR("设置");
+        for (i = 0; i < 3; i++) {
+            memset(&ti, 0, sizeof(ti));
+            ti.mask = TCIF_TEXT;
+            ti.pszText = (char *)names[i];
+            SendMessageA(g_hTabs, TCM_INSERTITEMA, (WPARAM)i, (LPARAM)&ti);
+        }
+        SendMessage(g_hTabs, TCM_SETCURSEL, 0, 0);
+    }
+    SetWindowPos(g_hTabs, HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
+    g_hBig  = mk("STATIC", TR("未在接收"), WS_CHILD | SS_CENTER, 0, 0, 100, 40, hw, 0);
+    g_hInfo = mk("STATIC", "", WS_CHILD | SS_LEFT, 0, 0, 100, 30, hw, 0);
+    g_hProg = mk(PROGRESS_CLASS, "", WS_CHILD, 0, 0, 100, 16, hw, ID_PROG);
+    SendMessage(g_hProg, PBM_SETRANGE, 0, MAKELPARAM(0, 100));
+
+    g_hCap1 = mk("STATIC", TR("附近的设备（选中后点发送，或直接双击）"),
+                 WS_CHILD | SS_LEFT, 0, 0, 100, 16, hw, 0);
+    g_hCap2 = mk("STATIC", TR("待发送文件"), WS_CHILD | SS_LEFT, 0, 0, 100, 16, hw, 0);
+    g_hHint = mk("STATIC", TR("把文件拖进窗口，或点“添加文件”"),
+                 WS_CHILD | SS_LEFT, 0, 0, 100, 18, hw, 0);
+
+    g_hBtnRefresh = mk("BUTTON", TR("刷新"), WS_CHILD | BS_PUSHBUTTON,
+                       0, 0, 66, 24, hw, ID_BTN_REFRESH);
+    g_hBtnAddIp   = mk("BUTTON", TR("添加 IP"), WS_CHILD | BS_PUSHBUTTON,
+                       0, 0, 100, 24, hw, ID_BTN_ADDIP);
+    g_hBtnOpenDir = mk("BUTTON", TR("打开接收目录"), WS_CHILD | BS_PUSHBUTTON,
+                       0, 0, 104, 24, hw, ID_BTN_OPENDIR);
+    g_hBtnAbout   = mk("BUTTON", TR("关于"), WS_CHILD | BS_PUSHBUTTON,
+                       0, 0, 84, 24, hw, ID_BTN_ABOUT);
+    g_hBtnIni     = mk("BUTTON", TR("打开配置文件"), WS_CHILD | BS_PUSHBUTTON,
+                       0, 0, 110, 24, hw, ID_BTN_INI);
+    g_hBtnQr      = mk("BUTTON", TR("本机二维码"), WS_CHILD | BS_PUSHBUTTON,
+                       0, 0, 110, 24, hw, ID_BTN_QR);
+
+    g_hChkSimple = mk("BUTTON", TR("简易模式（取消勾选回到经典布局）"),
+                      WS_CHILD | BS_AUTOCHECKBOX, 0, 0, 300, 18, hw, ID_CHK_SIMPLE);
+    {
+        char t[400];
+        xp_snprintf(t, sizeof(t),
+                    TR("XPSend %s，与 LocalSend %s 协议互通。\r\n"
+                       "手机或电脑装官方 LocalSend 即可自动发现本机；\r\n"
+                       "勾上“最小化到托盘”，关窗口后仍会在后台收文件。"),
+                    XP_VERSION_STRING, XP_PROTO_VER);
+        g_hSetTip = mk("STATIC", t, WS_CHILD | SS_LEFT, 0, 0, 100, 54, hw, 0);
+    }
+    if (g_cfg.simpleUi) SendMessage(g_hChkSimple, BM_SETCHECK, BST_CHECKED, 0);
+
+    /* 大字状态用粗体，视觉上像官方那种标题 */
+    if (g_font && !g_fontB) {
+        LOGFONTA lf;
+        if (GetObjectA(g_font, sizeof(lf), &lf)) {
+            lf.lfHeight = -12;
+            lf.lfWeight = FW_BOLD;
+            g_fontB = CreateFontIndirectA(&lf);
+        }
+        if (g_fontB) SendMessage(g_hBig, WM_SETFONT, (WPARAM)g_fontB, TRUE);
+    }
 
     g_hStatus = mk(STATUSCLASSNAMEA, "", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                    0, 0, 10, 10, hw, ID_STATUS);
@@ -1386,7 +1715,47 @@ static void on_command(HWND hw, int id)
         do_about();
         break;
     case IDM_OPENLOG:
+    case ID_BTN_INI:
         ShellExecuteA(hw, "open", g_inipath, NULL, NULL, SW_SHOWNORMAL);
+        break;
+    case ID_BTN_REFRESH:
+        peer_clear();
+        ui_refresh_peers();
+        udp_announce();
+        break;
+    case ID_BTN_ADDIP:   add_ip_dialog(); break;
+    case ID_BTN_OPENDIR:
+        ShellExecuteA(hw, "open", xp_save_dir(), NULL, NULL, SW_SHOWNORMAL);
+        break;
+    case ID_BTN_ABOUT:   do_about(); break;
+    case ID_BTN_QR:      ui_show_qr(); break;
+    case ID_CHK_SIMPLE: {
+        int on = (SendMessage(g_hChkSimple, BM_GETCHECK, 0, 0) == BST_CHECKED);
+        if (on != g_cfg.simpleUi) {
+            g_cfg.simpleUi = on;
+            cfg_save();
+            ui_restart();       /* 换布局等于换一套窗口，重启最干净 */
+        }
+        break;
+    }
+    case IDM_SIMPLEUI:
+        g_cfg.simpleUi = g_cfg.simpleUi ? 0 : 1;
+        cfg_save();
+        ui_restart();
+        break;
+
+    /* 加速键：Ctrl+1/2/3 直接跳页（键盘消息常落在子控件上，只有加速键接得住） */
+    case IDM_PAGE1:
+    case IDM_PAGE2:
+    case IDM_PAGE3:
+        if (g_cfg.simpleUi) {
+            simple_goto_page(hw, id - IDM_PAGE1);
+        } else {
+            /* 经典布局没有页签，Ctrl+1/2/3 先切到简易模式 */
+            g_cfg.simpleUi = 1;
+            cfg_save();
+            ui_restart();
+        }
         break;
     }
 }
@@ -1404,6 +1773,24 @@ static LRESULT CALLBACK wnd_proc(HWND hw, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_SIZE:
         layout(hw);
+        return 0;
+
+    case WM_KEYDOWN:
+        /* 简易模式：Ctrl+1/2/3 直接跳页，Ctrl+Tab / Ctrl+Shift+Tab 循环切页。
+           主窗口不是对话框，没有 IsDialogMessage，Tab 键本来就不换焦点，
+           所以这里显式给一条键盘切页的路子 */
+        if (g_cfg.simpleUi && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            int np = -1;
+            if (wp >= '1' && wp <= '3') np = (int)wp - '1';
+            else if (wp == VK_TAB) {
+                int back = (GetKeyState(VK_SHIFT) & 0x8000) ? 1 : 0;
+                np = (g_page + (back ? 2 : 1)) % 3;
+            }
+            if (np >= 0) {
+                simple_goto_page(hw, np);
+                return 0;
+            }
+        }
         return 0;
 
     case WM_SYSCOMMAND:
@@ -1428,8 +1815,15 @@ static LRESULT CALLBACK wnd_proc(HWND hw, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_GETMINMAXINFO: {
         MINMAXINFO *mm = (MINMAXINFO *)lp;
-        mm->ptMinTrackSize.x = 640;
-        mm->ptMinTrackSize.y = 480;
+        /* 经典布局按老尺寸把门；简易模式要在 640x480 的 Win95 桌面上也放得下，
+           最小尺寸单独给一套，否则最大化会被 640x480 顶住、底下一排按钮全跑到屏幕外 */
+        if (g_cfg.simpleUi) {
+            mm->ptMinTrackSize.x = 420;
+            mm->ptMinTrackSize.y = 320;
+        } else {
+            mm->ptMinTrackSize.x = 640;
+            mm->ptMinTrackSize.y = 480;
+        }
         return 0;
     }
 
@@ -1473,6 +1867,13 @@ static LRESULT CALLBACK wnd_proc(HWND hw, UINT msg, WPARAM wp, LPARAM lp)
         NMHDR *nh = (NMHDR *)lp;
         if (nh && nh->idFrom == ID_PEERS && nh->code == NM_DBLCLK) {
             do_send();
+            return 0;
+        }
+        if (nh && nh->idFrom == ID_TABS && nh->code == TCN_SELCHANGE) {
+            int sel = (int)SendMessage(g_hTabs, TCM_GETCURSEL, 0, 0);
+            g_page = (sel < 0) ? 0 : sel;
+            layout(hw);
+            simple_update_state();
             return 0;
         }
         break;
@@ -1548,6 +1949,9 @@ static HMENU build_menu(void)
     AppendMenuA(hfile, MF_SEPARATOR, 0, NULL);
     AppendMenuA(hfile, MF_STRING, IDM_HISTORY, TR("传输历史"));
     AppendMenuA(hfile, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(hfile, MF_STRING | (g_cfg.simpleUi ? MF_CHECKED : 0), IDM_SIMPLEUI,
+                TR("简易模式（仿 LocalSend 布局）"));
+    AppendMenuA(hfile, MF_SEPARATOR, 0, NULL);
     AppendMenuA(hfile, MF_STRING, IDM_EXIT, TR("退出"));
 
     AppendMenuA(hdev, MF_STRING, IDM_REFRESH, TR("刷新设备\tF5"));
@@ -1618,11 +2022,26 @@ int ui_run(HINSTANCE inst, int ncmdshow)
                              DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "MS Sans Serif");
     }
 
-    hw = CreateWindowExA(0, CLS_MAIN,
-                         XP_APP " " XP_VERSION_STRING,
-                         WS_OVERLAPPEDWINDOW,
-                         CW_USEDEFAULT, CW_USEDEFAULT, 780, 560,
-                         NULL, build_menu(), inst, NULL);
+    /* 简易模式：600x420 并居中到工作区，640x480 的 Win95 上也完整可见
+       （CW_USEDEFAULT 会一窗一窗往下错，最后落到屏幕外） */
+    {
+        int cw = g_cfg.simpleUi ? 600 : 780;
+        int chh = g_cfg.simpleUi ? 420 : 560;
+        int cx = CW_USEDEFAULT, cy = CW_USEDEFAULT;
+        RECT wa;
+        if (g_cfg.simpleUi && SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0)
+            && wa.right > wa.left && wa.bottom > wa.top) {
+            cx = wa.left + (wa.right - wa.left - cw) / 2;
+            cy = wa.top + (wa.bottom - wa.top - chh) / 2;
+            if (cx < wa.left) cx = wa.left;
+            if (cy < wa.top) cy = wa.top;
+        }
+        hw = CreateWindowExA(0, CLS_MAIN,
+                             XP_APP " " XP_VERSION_STRING,
+                             WS_OVERLAPPEDWINDOW,
+                             cx, cy, cw, chh,
+                             NULL, build_menu(), inst, NULL);
+    }
     if (!hw) return 1;
 
     g_hwnd = hw;
@@ -1634,9 +2053,23 @@ int ui_run(HINSTANCE inst, int ncmdshow)
     /* 启动即开始监听 */
     PostMessage(hw, WM_COMMAND, ID_START, 0);
 
+    /* 简易模式切页加速键 Ctrl+1/2/3：Tab 键在非对话框窗口里本来就不换焦点，
+       键盘消息又常被当前控件吃掉，用加速键最稳 */
+    {
+        ACCEL acc[3];
+        memset(acc, 0, sizeof(acc));
+        acc[0].fVirt = FVIRTKEY | FCONTROL; acc[0].key = '1'; acc[0].cmd = IDM_PAGE1;
+        acc[1].fVirt = FVIRTKEY | FCONTROL; acc[1].key = '2'; acc[1].cmd = IDM_PAGE2;
+        acc[2].fVirt = FVIRTKEY | FCONTROL; acc[2].key = '3'; acc[2].cmd = IDM_PAGE3;
+        g_hAccel = CreateAcceleratorTableA(acc, 3);
+    }
+
     while (GetMessageA(&msg, NULL, 0, 0) > 0) {
+        if (g_hAccel && TranslateAcceleratorA(hw, g_hAccel, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
+    if (g_hAccel) DestroyAcceleratorTable(g_hAccel);
+    g_hAccel = NULL;
     return (int)msg.wParam;
 }

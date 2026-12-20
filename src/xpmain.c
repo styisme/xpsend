@@ -75,9 +75,42 @@ static int dir_exists(const char *p)
     return (a != 0xFFFFFFFF) && (a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+/* 逐级建目录：Win95 没有 SHCreateDirectoryEx，按 "\\" 拆开一层层建，
+   这样 C:\TEMP\RECV 这种两级以上的保存目录才不会因为中间层不存在而失败 */
+void xp_ensure_dir(const char *p)
+{
+    char  tmp[XP_MAX_PATH];
+    char *s;
+
+    if (!p || !p[0]) return;
+    if (dir_exists(p)) return;
+
+    xp_strncpy(tmp, p, sizeof(tmp) - 1);
+    tmp[sizeof(tmp) - 1] = 0;
+
+    s = tmp;
+    if (s[0] && s[1] == ':') s += 2;          /* 跳过盘符 */
+    while (*s == '\\' || *s == '/') s++;     /* 跳过开头的分隔符 */
+
+    for (;;) {
+        char *sep = s;
+        char  save;
+
+        while (*sep && *sep != '\\' && *sep != '/') sep++;
+        if (!*sep) break;                     /* 只剩最后一段，交给末尾统一建 */
+        save = *sep;
+        *sep = 0;
+        if (!dir_exists(tmp)) CreateDirectoryA(tmp, NULL);
+        *sep = save;
+        s = sep + 1;
+        while (*s == '\\' || *s == '/') s++;
+    }
+    if (!dir_exists(tmp)) CreateDirectoryA(tmp, NULL);
+}
+
 static void ensure_dir(const char *p)
 {
-    if (!dir_exists(p)) CreateDirectoryA(p, NULL);
+    xp_ensure_dir(p);
 }
 
 void cfg_defaults(void)
@@ -99,6 +132,7 @@ void cfg_defaults(void)
     g_cfg.sound = 1;
     g_cfg.trusted[0] = 0;
     xp_strcpy(g_cfg.lang, "auto");
+    g_cfg.simpleUi = 0;
 
     xp_exe_dir(g_cfg.saveDir, sizeof(g_cfg.saveDir));
     xp_strcat(g_cfg.saveDir, "\\received");
@@ -163,6 +197,8 @@ void cfg_load(void)
                              sizeof(g_cfg.trusted), g_inipath);
 
     GetPrivateProfileStringA("device", "lang", g_cfg.lang, buf, sizeof(buf), g_inipath);
+
+    g_cfg.simpleUi = GetPrivateProfileIntA("device", "simple_ui", 0, g_inipath);
     if (!buf[0]) xp_strcpy(g_cfg.lang, "auto");
     else xp_strncpy(g_cfg.lang, buf, sizeof(g_cfg.lang) - 1);
     lang_set(lang_parse(g_cfg.lang));      /* 之后所有 TR() 都按这个语言 */
@@ -205,6 +241,9 @@ void cfg_save(void)
 
     WritePrivateProfileStringA("device", "save_dir", g_cfg.saveDir, g_inipath);
     WritePrivateProfileStringA("device", "lang", g_cfg.lang, g_inipath);
+
+    xp_itoa(g_cfg.simpleUi, buf);
+    WritePrivateProfileStringA("device", "simple_ui", buf, g_inipath);
 
     WritePrivateProfileStringA("info", "version", XP_VERSION_STRING, g_inipath);
     WritePrivateProfileStringA("info", "build", XP_BUILD_STAMP, g_inipath);
