@@ -47,7 +47,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           ver="${{ steps.ver.outputs.version }}"
-          mkdir -p /tmp/pkg/xpsend/docs
+          mkdir -p /tmp/pkg/xpsend/docs dist
           cp build/xpsend.exe xpsend.ini.example LICENSE README.md /tmp/pkg/xpsend/
           cp docs/*.md /tmp/pkg/xpsend/docs/
           (cd /tmp/pkg && zip -qr "$GITHUB_WORKSPACE/dist/XPSend-${ver}-win32.zip" xpsend)
