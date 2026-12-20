@@ -1,0 +1,39 @@
+; XPSend 配置文件示例
+; 复制为 xpsend.ini 放在 xpsend.exe 同目录（程序首次启动会自动生成一份）
+; 本文件用 ANSI/GBK 保存，中文名称不会乱码
+
+[device]
+alias=DESKTOP-XP
+port=53317
+; 设备指纹。开 TLS 时程序会自动把它设为证书的 SHA-256（协议对 HTTPS 的要求），
+; 关掉 TLS 才是随机串。手改这个值没意义，下次启动会被覆盖
+fingerprint=
+; 1 = 启用 TLS 1.2（默认）。设为 0 则只用明文 HTTP，可与老版本 XPSend 互通
+tls=1
+; 1 = 自动接收，不弹确认框
+auto_accept=0
+; 接收目录，留空则用程序目录下的 received
+save_dir=
+; PIN 配对：填 1~8 位数字/字母后，对方发文件必须先输入它（协议回 401 拦下）
+; 只是防误点，不是安全机制 —— 明文 HTTP 下 PIN 在链路上可见
+pin=
+; 1 = 最小化时收进托盘（托盘右键可退出）
+tray=1
+; 1 = 开机自启（写 HKCU\Software\Microsoft\Windows\CurrentVersion\Run）
+autostart=0
+; 1 = 传输完成响一声
+sound=1
+; 界面语言：auto（按系统界面语言，中文系统中文、其余英文）/ zh / en
+; 切换后请重启程序（菜单“设备 → Language”会自动重启）
+lang=auto
+; 信任设备的指纹，逗号分隔；这些设备发来的文件不经确认直接接收
+; 界面里"设备 → 信任选中设备"会自动往里加
+trusted=
+
+; 想用自己生成的证书，把 xpsend.crt（证书）与 xpsend.key（PKCS#8 私钥）
+; 放到程序目录，程序启动时会优先使用它们；两者都缺失时退到内置证书。
+;   openssl req -x509 -newkey rsa:2048 -keyout xpsend.key -out xpsend.crt \
+;           -days 3650 -nodes -subj "/CN=我的电脑"
+
+[info]
+version=1.3.3

@@ -1,0 +1,33 @@
+# 与 LocalSend 的关系说明
+
+XPSend 是 LocalSend 协议的独立实现。本文件说明许可与边界，避免误解。
+
+## 1. 代码来源
+
+- XPSend 的全部源码（`src/`、`res/`、`tools/`）为独立编写，**未复制** LocalSend 官方仓库的任何代码。
+- 实现依据是 LocalSend 公开的协议文档与行为观察：
+  - 协议文档：<https://github.com/localsend/localsend/blob/main/docs/protocol.md>
+  - 行为对齐（HTTP 状态码、应答形状、令牌语义、发现节奏等）来自与官方客户端联调时的抓包与日志。
+
+## 2. 上游许可
+
+LocalSend 本体以 **Apache License 2.0** 发布，版权归 LocalSend 项目贡献者所有。
+本项目只与其**在协议层互通**，不包含、不派生其代码；若将来引入上游代码片段，必须在对应文件保留
+Apache-2.0 的版权与许可声明，并在本节列明。
+
+## 3. 名称与商标
+
+"LocalSend" 为其项目方的名称。本项目名为 **XPSend**，不使用其图标、名称或视觉资产，文档中提到
+"LocalSend" 仅用于说明协议兼容对象的名称。
+
+## 4. 兼容性承诺
+
+- 目标是与官方客户端双向互通（发现、发送、接收、取消、下载）。
+- 已验证到官方 CLI **1.19.1（协议 2.2）**，更老版本落到 v1 端点。
+- 官方若在未来版本引入强制证书链校验、更高最低 TLS 版本或新端点，本项目可能不兼容；这类差异会在
+  [PROTOCOL.md](docs/PROTOCOL.md) 与 [COMPAT.md](docs/COMPAT.md) 中记录。
+
+## 5. 本项目许可
+
+XPSend 自身代码使用 [MIT](LICENSE)。第三方组件为 [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.2（Apache-2.0），
+其源码与许可声明原样保留在 `third_party/mbedtls/`。

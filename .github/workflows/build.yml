@@ -1,0 +1,64 @@
+name: Build win32
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 mingw-w64 交叉工具链
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-mingw-w64-i686 binutils-mingw-w64-i686
+
+      - name: 读取版本号
+        id: ver
+        run: |
+          ver=$(tools/stamp-version.sh --show | head -1 | sed -n 's/.*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
+          echo "version=${ver:-0.0.0}" >> "$GITHUB_OUTPUT"
+
+      - name: 编译
+        run: tools/build.sh
+
+      - name: 检查产物
+        run: |
+          ls -l build/xpsend.exe
+          sha256sum build/xpsend.exe
+          i686-w64-mingw32-objdump -p build/xpsend.exe | grep -i subsystem
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: xpsend-win32
+          path: build/xpsend.exe
+
+      - name: 打包
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          ver="${{ steps.ver.outputs.version }}"
+          mkdir -p /tmp/pkg/xpsend/docs
+          cp build/xpsend.exe xpsend.ini.example LICENSE README.md /tmp/pkg/xpsend/
+          cp docs/*.md /tmp/pkg/xpsend/docs/
+          (cd /tmp/pkg && zip -qr "$GITHUB_WORKSPACE/dist/XPSend-${ver}-win32.zip" xpsend)
+          zip -qr "dist/XPSend-${ver}-src.zip" src tools res third_party docs \
+            README.md README_EN.md CHANGELOG.md CONTRIBUTING.md LICENSE LICENSE-LocalSend xpsend.ini.example
+          ls -l dist/
+
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/XPSend-*-win32.zip
+            dist/XPSend-*-src.zip
+          generate_release_notes: true
