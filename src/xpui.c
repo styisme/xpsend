@@ -1223,15 +1223,16 @@ static void fit_xfers_cols(int w)
 {
     int name;
     if (!g_hXfers || w < 260) return;
-    name = w - (42 + 54 + 40 + 56 + 46 + 70) - 6;
+    /* 进度列至少容得下 "100%"（40px 时被截成 "10…"），状态列 64 也够放"无法创建文件"之外的常见状态 */
+    name = w - (38 + 54 + 48 + 56 + 52 + 64) - 6;
     if (name < 90) name = 90;
-    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 0, 42);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 0, 38);
     SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 1, name);
     SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 2, 54);
-    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 3, 40);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 3, 48);
     SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 4, 56);
-    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 5, 46);
-    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 6, 70);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 5, 52);
+    SendMessageA(g_hXfers, LVM_SETCOLUMNWIDTH, 6, 64);
 }
 
 static void layout_simple(HWND hw)
