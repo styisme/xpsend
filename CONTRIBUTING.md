@@ -144,7 +144,7 @@ python3 tools/mock_recv.py       # 假接收端，配合 --send 联调
      `gh api -X PATCH repos/<owner>/<repo>/releases/$(gh api repos/<owner>/<repo>/releases/tags/vX.Y.Z -q .id) -F body=@notes.md`
      （`gh` 2.4 没有 `gh release edit`，`PATCH .../releases/tags/{tag}` 会 404，必须换成 release `id`）；
   5. `docs/COMPAT.md` 补本次真机验证记录。
-- 打包内容与 1.3.2 起的 Release 保持一致：win32 包含 `xpsend.exe`、`xpsend.ini.example`、`LICENSE`、`README.md`、`docs/`；源码包含 `src/ tools/ res/ third_party/ docs/` 与 `README.md`、`LICENSE`、`xpsend.ini.example`。
+- 打包内容（CI 执行，见 `.github/workflows/build.yml` 的“打包”步骤）：win32 包含 `xpsend.exe`、`xpsend.ini.example`、`LICENSE`、`README.md`、`CHANGELOG.md`、`docs/`；源码包含 `src/ tools/ res/ third_party/ docs/` 与 `README.md`、`README_EN.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`LICENSE`、`LICENSE-LocalSend`、`xpsend.ini.example`。
 
 ---
 
