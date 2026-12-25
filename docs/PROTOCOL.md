@@ -22,7 +22,7 @@ XPSend 自己实现了 HTTP/1.1 服务端与客户端（不用 WinHTTP，也不�
 {
   "alias": "DESKTOP-XP",
   "version": "2.2",
-  "deviceModel": "XPSend 1.0.0",
+  "deviceModel": "XPSend 1.4.1",
   "deviceType": "desktop",
   "fingerprint": "118375908FBF8C68...B13C01",
   "port": 53317,
@@ -51,7 +51,7 @@ XPSend 同样回一个 `POST /api/localsend/v2/register`（每来源 IP 5 秒冷
 返回本机信息，结构与上面的发现报文一致（`announce:false`）。
 
 ```json
-{"alias":"DESKTOP-XP","version":"2.2","deviceModel":"XPSend 1.0.0","deviceType":"desktop",
+{"alias":"DESKTOP-XP","version":"2.2","deviceModel":"XPSend 1.4.1","deviceType":"desktop",
  "fingerprint":"0011...EEFF","port":53317,"protocol":"http","download":false,"announce":false}
 ```
 
@@ -67,13 +67,17 @@ XPSend 同样回一个 `POST /api/localsend/v2/register`（每来源 IP 5 秒冷
 
 ```json
 {
-  "info": { "alias":"WIN98", "version":"2.2", "deviceModel":"XPSend 1.0.0",
+  "info": { "alias":"WIN98", "version":"2.2", "deviceModel":"XPSend 1.4.1",
             "deviceType":"desktop", "fingerprint":"...", "port":53317,
             "protocol":"http", "download":false },
   "files": {
-    "f0": { "id":"f0", "fileName":"报告.docx", "size":24576,  "fileType":"application/msword",
-            "sha256":"49AD46B3...46D171" },
-    "f1": { "id":"f1", "fileName":"a.jpg",     "size":102400, "fileType":"image/jpeg" }
+    "2f1c9a54-8c3e-4f0a-9b2d-7d5e41a3b6c8": {
+      "id":"2f1c9a54-8c3e-4f0a-9b2d-7d5e41a3b6c8",
+      "fileName":"报告.docx", "size":24576, "fileType":"application/msword",
+      "sha256":"49AD46B3...46D171" },
+    "9a7e4b31-5d2c-4c8f-a1b6-3f0e2c9d7a45": {
+      "id":"9a7e4b31-5d2c-4c8f-a1b6-3f0e2c9d7a45",
+      "fileName":"a.jpg", "size":102400, "fileType":"image/jpeg" }
   }
 }
 ```
@@ -88,7 +92,9 @@ XPSend 同样回一个 `POST /api/localsend/v2/register`（每来源 IP 5 秒冷
 6. 接受则生成 `sessionId`（16 字节随机，十六进制）与每文件一个 `token`（8 字节随机），回：
 
 ```json
-{"sessionId":"b9bd0bf49c3e139224b25f2581177d5c","files":{"f0":"a1b2c3d4e5f60718","f1":"..."}}
+{"sessionId":"b9bd0bf49c3e139224b25f2581177d5c",
+ "files":{"2f1c9a54-8c3e-4f0a-9b2d-7d5e41a3b6c8":"a1b2c3d4e5f60718",
+          "9a7e4b31-5d2c-4c8f-a1b6-3f0e2c9d7a45":"..."}}
 ```
 
 返回码：`200` 接受 / `400` 没有文件 / `401` 缺 PIN 或 PIN 错 / `403` 拒绝。
@@ -249,15 +255,16 @@ curl -sk -X POST https://192.168.1.23:53317/api/localsend/v2/prepare-upload \
   -H "Content-Type: application/json" \
   -d '{"info":{"alias":"curl","version":"2.2","deviceModel":"curl","deviceType":"desktop",
        "fingerprint":"AAAABBBBCCCCDDDDEEEEFFFF00001111","port":53317,"protocol":"http","download":false},
-       "files":{"0":{"id":"0","fileName":"t.txt","size":5,"fileType":"text/plain"}}}'
+       "files":{"8c1f2a34-6b7d-4e90-8a12-5d3c9f0e7b61":{"id":"8c1f2a34-6b7d-4e90-8a12-5d3c9f0e7b61",
+        "fileName":"t.txt","size":5,"fileType":"text/plain"}}}'
 # 键名就是 fileId，返回里会带 sessionId 与对应 token，然后：
-curl -k -X POST "https://192.168.1.23:53317/api/localsend/v2/upload?sessionId=<sid>&fileId=0&token=<tok>" \
+curl -k -X POST "https://192.168.1.23:53317/api/localsend/v2/upload?sessionId=<sid>&fileId=<上面的UUID>&token=<tok>" \
   --data-binary "hello"
 
 # 分享/下载 API（明文，浏览器就是这么用的）
 curl http://192.168.1.23:53317/                     # 列共享文件
 curl -X POST http://192.168.1.23:53317/api/localsend/v2/prepare-download
-curl -OJ "http://192.168.1.23:53317/api/localsend/v2/download?sessionId=<sid>&fileId=f0"
+curl -OJ "http://192.168.1.23:53317/api/localsend/v2/download?sessionId=<sid>&fileId=f0"   # 分享会话的 fileId 由本机生成，形如 f0/f1，不必是 UUID
 ```
 
 ---

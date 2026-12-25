@@ -4,7 +4,7 @@
 
 ---
 
-## 1. 构建侧的三条硬约束
+## 1. 构建侧的四条硬约束
 
 | 约束 | 设置 | 不这么做会怎样 |
 |---|---|---|
@@ -13,7 +13,7 @@
 | 纯 ANSI + GBK | `-fexec-charset=GBK`，全部用 `*A` API | 95/98/ME 没有 W 系列 API（`CreateWindowExW` 等），程序根本起不来 |
 | TLS 自带实现 | mbedTLS 3.6.2 静态编入 | 依赖 SChannel 的话，Win9x 最高只有 TLS1.0，连不上现代对端（TLS1.2 起步） |
 
-顺带的好处：单文件约 205 KB，没有 DLL 依赖，拷贝即用。
+顺带的好处：单文件约 240 KB（1.4.1 的 win32 包内 EXE 为 246,272 字节），没有 DLL 依赖，拷贝即用。
 
 ---
 
@@ -52,7 +52,7 @@
 | 文件 SHA-256 | mbedTLS `mbedtls_sha256_*` | Win 95（自实现） | 大文件多读一遍盘，速度取决于磁盘，不影响传输带宽 |
 | 证书指纹 | mbedTLS `mbedtls_sha256` | Win 95（自实现） | 启动时算一次，几毫秒 |
 
-导入表（`objdump -p` 实测，共 7 个 DLL、约 130 个函数；加入 TLS 后**没有新增任何 DLL**——CryptoAPI 是运行时动态加载的，连 `advapi32` 都不在导入表里）：
+导入表（`objdump -p` 实测，共 7 个 DLL、141 个导入函数；加入 TLS 后**没有新增任何 DLL**——CryptoAPI 是运行时动态加载的，连 `advapi32` 都不在导入表里）：
 
 ```
 COMCTL32.DLL  COMDLG32.DLL  GDI32.dll  KERNEL32.dll  SHELL32.dll  USER32.dll  WSOCK32.DLL
@@ -104,10 +104,10 @@ COMCTL32.DLL  COMDLG32.DLL  GDI32.dll  KERNEL32.dll  SHELL32.dll  USER32.dll  WS
 | 传输历史 | 收发各跑一轮后 `history.txt` 逐条记录（含"校验失败"那条） | ✅ 通过 |
 | 指纹 = 证书 SHA-256 | `/info` 返回 64 位十六进制，与证书 `openssl x509 -fingerprint -sha256` 一致 | ✅ 通过 |
 | 托盘 / 开机自启 | 代码路径在 Wine 下不崩溃；**图标是否出现、注册表项是否写入未做真机核对** | ⚠️ 待真机确认 |
-| **图形界面绘制** | Wine 下应用自建窗口收不到 `WM_PAINT`（最小程序亦复现，属该 Wine 环境缺陷） | ⚠️ **未能截图验证**，需真机确认 |
-| 真机 95/98/XP 运行 | — | ⚠️ 尚未在真实老机器上跑过 |
+| **图形界面绘制** | Wine 下应用自建窗口收不到 `WM_PAINT`（最小程序亦复现，属该 Wine 环境缺陷）；改在真机上截图 | ✅ Win95 OSR2 与 Win11 均已截图核对（§4.3、§4.4） |
+| 真机运行 | — | Win95 OSR2 ✅（§4.3、§4.4）、Win11 ✅（§4.2）；98 / ME / NT4 / 2000 / XP / Vista / 7 仍只有编译级证据 |
 
-也就是说：**网络与文件路径已端到端跑通并有哈希证据；界面代码是按 Win32 古典控件写的，但只在 Wine 里跑过消息循环，没有真机截图。**
+也就是说：**网络、文件路径与界面都已端到端跑通，Win95 与 Win11 两侧都有截图与哈希证据；98 / ME / NT4 / 2000 / XP / Vista / 7 仍只有编译级证据。**
 
 ### 4.1 1.3.0（v1 协议 / 双语 / 二维码）的验证
 
@@ -119,7 +119,7 @@ COMCTL32.DLL  COMDLG32.DLL  GDI32.dll  KERNEL32.dll  SHELL32.dll  USER32.dll  WS
 | 二维码编码正确性 | `tools/qr_selftest.sh`：自研编码器 → PBM → PNG → `zbarimg` 解码比对原文，覆盖 v1~v6、中文 UTF-8、134 字节上限 | ✅ 8/8 |
 | 二维码与参考实现一致 | Python `qrcode`（强制字节模式、逐 mask）与产物**逐模块比对** | ✅ 差异 0 |
 | v1 协议实现完整性 | `tools/v1_check.py`：17 条按 LocalSend 1.11.0 源码核实的断言（双栈路由、扁平 map、令牌一次性、IP 认会话、412、老 fileType、404 回退） | ✅ 17/17 |
-| 多语言表完整性 | `tools/gen_lang.py`：扫描所有 `TR("…")`，缺翻译即失败 | ✅ 206/206，占位符 0 处不一致 |
+| 多语言表完整性 | `tools/gen_lang.py`：扫描所有 `TR("…")`，缺翻译即失败 | ✅ 224/224，占位符 0 处不一致 |
 | 导入表 / 子系统 / 无 CRT | `objdump -p` 与链接参数 | ✅ 子系统 4.00，仅 7 个 Win95 DLL |
 | v1 端到端互通 | 需要老客户端与可运行的 Windows | ⚠️ 本机无法执行，待真机 |
 
@@ -139,7 +139,7 @@ COMCTL32.DLL  COMDLG32.DLL  GDI32.dll  KERNEL32.dll  SHELL32.dll  USER32.dll  WS
 | 令牌一次性 | 重放同一 token | ✅ 403 |
 | XPSend → 官方格式收端 | 模拟收端校验请求体：fileId 为 36 字符 UUID，sessionId/token/字节/sha256 全对 | ✅ |
 | 真机手机 → XPSend | 同一网段手机上的 LocalSend 发送 1.7 MB JPEG | ✅ 完整落盘 |
-| v1 端点 / 语言表 / 导入表 | `tools/v1_check.py`、`tools/gen_lang.py`、`objdump -p` | ✅ 17/17、206/206、子系统 4.00 |
+| v1 端点 / 语言表 / 导入表 | `tools/v1_check.py`、`tools/gen_lang.py`、`objdump -p` | ✅ 17/17、224/224、子系统 4.00 |
 
 
 ### 4.3 1.3.3 在真实 Windows 95 上的界面实测
@@ -162,6 +162,20 @@ COMCTL32.DLL  COMDLG32.DLL  GDI32.dll  KERNEL32.dll  SHELL32.dll  USER32.dll  WS
   批量接收时要么勾"自动接收"，要么尽快点掉确认框。
 - **"保存"目录默认取程序所在目录下的 `received\`**，程序放在子目录里跑，接收目录也跟着往下沉一层
   （`…\received\received\received`），排查"文件到底存哪了"时先看启动日志里的"保存目录"一行。
+
+### 4.4 1.4.x 简易模式与接收链路的 Win95 实测
+
+1.4.0 在同一个主窗口上挂原生 `SysTabControl32`，把"接收 / 发送 / 设置"三页做成与官方 LocalSend 相近的布局；
+1.4.1 修了 600 宽默认窗口下"进度"列被省略成 `10…` 的问题。两版都在上面那台 Win95 OSR2 上实跑：
+
+| 验证项 | 方法 | 结果 |
+|---|---|---|
+| 三页签渲染 | `Ctrl+3` / `Ctrl+2` / `Ctrl+1` 逐页截图 | ✅ 三页控件完整，640×480 下底部按钮行不出屏 |
+| 页签与快捷键同步 | `WM_COMMAND 2100/2101/2102` 注入 + 真实按键两种方式 | ✅ 页签选中项与页面一致，`Ctrl+Tab` 可循环 |
+| 真实接收（8 MB） | 宿主 `curl` 走 `prepare-upload` → `upload` | ✅ 大字"正在接收"/"接收完成"、进度条、速率、剩余秒数、行状态全部正确 |
+| 接收目录自动重建 | `deltree /y c:\temp` 后启动新构建再收 | ✅ `C:\TEMP\RECV14` 被逐级建回，不再出现"无法创建文件" |
+| 列宽修复 | 1.4.0 与 1.4.1 各收一次 3 MB | 1.4.0 进度列显示 `10…`；1.4.1 显示 `100%`、`3.0 MB`、状态"已完成" |
+| 发布包复测 | 用 GitHub Release 下载的 `XPSend-1.4.1-win32.zip` 在 Win11 宿主上跑 | ✅ 三页签、3 MB 传输、`deep\a\b\c` 三级目录自动创建、MD5 与源一致 |
 
 ---
 

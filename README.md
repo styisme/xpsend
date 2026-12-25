@@ -2,10 +2,10 @@
 
 # XPSend
 
-> LocalSend 协议的 Win32 原生实现。**一个 230 KB 的 EXE，从 Windows 95 一路跑到 Windows 11**，不装 .NET、不装 VC++ 运行库、不带 CRT，TLS 1.2 直接编进程序里。
+> LocalSend 协议的 Win32 原生实现。**一个约 240 KB 的 EXE，从 Windows 95 一路跑到 Windows 11**，不装 .NET、不装 VC++ 运行库、不带 CRT，TLS 1.2 直接编进程序里。
 
 [![Build win32](https://github.com/styisme/xpsend/actions/workflows/build.yml/badge.svg)](https://github.com/styisme/xpsend/actions/workflows/build.yml)
-[![Version](https://img.shields.io/badge/version-1.3.3-512BD4)]()
+[![Version](https://img.shields.io/badge/version-1.5.0-512BD4)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Made with AI](https://img.shields.io/badge/made%20with-AI-FF6B6B)](docs/AI_DISCLOSURE.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%2095%20~%2011-brightgreen)]()
@@ -22,7 +22,7 @@
 
 ## 📦 版本与来源
 
-当前版本：**v1.3.3**（`versionCode 10303`，版本号唯一来源为 [CHANGELOG.md](CHANGELOG.md)，由 `tools/stamp-version.sh` 注入源码、资源、标题栏、关于框与 User-Agent）。
+当前版本：**v1.5.0**（`versionCode 10500`）。版本号只存一处——`src/version.h`，由 `tools/stamp-version.sh` 生成并注入源码、资源、标题栏、关于框与 User-Agent；[CHANGELOG.md](CHANGELOG.md) 记录每个版本改了什么。
 
 本项目是 LocalSend 协议的**独立 Win32 实现**，从零编写，不复制官方 App（Apache-2.0）源码，仅在协议层与其互通，详见 [LICENSE-LocalSend](LICENSE-LocalSend)。同族的其他平台实现见 [OldSend](https://github.com/styisme/oldsend)、[WatchSend](https://github.com/styisme/watchsend)（Android / Wear OS）与 [lspy](https://github.com/styisme/lspy)（Python CLI），XPSend 与它们共享协议思路，代码互不依赖。
 
@@ -45,12 +45,12 @@
 - **浏览器分享页**：`GET /` 一页 HTML 列出共享文件，带 HTML 转义与 PIN 表单；对方什么都没装也能下载。
 
 ### 🖥️ Win32 古典界面与桌面集成
-- **195 个系统 API、7 个 DLL**：只链 `kernel32 user32 gdi32 comctl32 comdlg32 shell32 advapi32 wsock32`，这些在 Win95 RTM 就存在。
+- **141 个导入函数、7 个 DLL**（另有 8 处运行期 `GetProcAddress` 动态解析）：只链 `kernel32 user32 gdi32 comctl32 comdlg32 shell32 advapi32 wsock32`，这些在 Win95 RTM 就存在。
 - **古典灰对话框**：分组框、列表视图、状态栏，字体跟随系统（95 是 MS Sans Serif，XP 是 Tahoma，7 以后 Segoe UI）。
 - **拖放发送**：文件、多个文件、整个目录拖进窗口即可，目录递归展开。
 - **托盘、开机自启、完成提示音、传输历史**（`history.txt`，制表符分隔）。
 - **速率与剩余时间**：250ms 采样算瞬时速度。
-- **中英双语界面**（`lang=auto|zh|en`，菜单可切，静态表 206 条，`tools/gen_lang.py` 检查漏翻）。
+- **中英双语界面**（`lang=auto|zh|en`，菜单可切，静态表 224 条，`tools/gen_lang.py` 检查漏翻）。
 - **本机地址二维码**：自带 QR 编码器（字节模式 / ECC-L / v1–v6），手机扫码直开分享页。
 - **简易模式（1.4.0）**：仿官方 LocalSend 的"接收 / 发送 / 设置"三页签布局，`Ctrl+1/2/3` 切页，菜单或 `simple_ui=1` 开关，随时和古典分组框布局互切。
 
@@ -60,7 +60,7 @@
 
 ### 🕰️ 老系统兼容（本项目的重点）
 - **Windows 95 OSR1 及以上**全系可跑（95 / 98 / ME / NT4 / 2000 / XP / Vista / 7 / 8 / 8.1 / 10 / 11），逐 API 的最低系统版本与降级策略见 [docs/COMPAT.md](docs/COMPAT.md)。
-- **1.3.3 起有 Win95 真机记录**：中文版 OSR2 虚拟机里跑通了启动、发现、接收确认、中文名落盘、0 字节文件、"添加文件…"对话框（见 [docs/COMPAT.md](docs/COMPAT.md) §4.3）。
+- **1.3.3 起有 Win95 真机记录，1.4.x 把界面与接收链路也补上了**：中文版 OSR2 虚拟机里跑通了启动、发现、接收确认、中文名落盘、0 字节文件、"添加文件…"对话框，以及简易模式三页签、`Ctrl+1/2/3` 切页、8 MB 真实接收、删掉接收目录后自动重建（见 [docs/COMPAT.md](docs/COMPAT.md) §4.3、§4.4）。
 
 ---
 
@@ -112,9 +112,9 @@ xpsend.exe --share D:\公开资料\
 
 ```bash
 sudo apt-get install gcc-mingw-w64-i686 binutils-mingw-w64-i686
-tools/build.sh                # 产出 build/xpsend.exe（约 230 KB）
+tools/build.sh                # 产出 build/xpsend.exe（约 240 KB）
 XP_DEBUG=1 tools/build.sh     # 保留符号，方便 gdb / winedbg
-tools/stamp-version.sh --set 1.3.4   # 注入版本号后再编译
+tools/stamp-version.sh --set 1.5.1   # 注入版本号后再编译
 ```
 
 关键编译选项：`-nostdlib -nostartfiles -nodefaultlibs`（完全不链 CRT）、

@@ -55,7 +55,7 @@ tools/          构建、版本注入、图标/证书生成、协议自检脚本
 | `-ffreestanding -fno-builtin` | 所有内存/字符串函数由 `src/xpcrt.c` 提供 |
 | `-finput-charset=UTF-8 -fexec-charset=GBK` | 源码 UTF-8，产物 GBK 字节，95~11 中文都不乱码 |
 | 只链 `kernel32 user32 gdi32 comctl32 comdlg32 shell32 advapi32 wsock32` | 这些 DLL 在 Win95 RTM 就存在 |
-| `-Os -s` | 体积优先，最终约 230 KB（其中 mbedTLS 约 150 KB） |
+| `-Os -s` | 体积优先，最终约 240 KB（其中 mbedTLS 约 150 KB） |
 
 **新增任何 Win32 API 调用前**，先到 [docs/COMPAT.md](docs/COMPAT.md) 查它的最低系统版本，并给出降级路径；
 不能降级的就去 `GetProcAddress` 动态解析（`src/xpcrt.c` 里的 `xp_mb_probe()` 就是这么做的）。
@@ -67,15 +67,15 @@ tools/          构建、版本注入、图标/证书生成、协议自检脚本
 ```bash
 tools/build.sh                 # 产出 build/xpsend.exe
 XP_DEBUG=1 tools/build.sh      # 保留符号，方便 gdb / winedbg
-tools/stamp-version.sh --set 1.3.4   # 注入版本号后再编译
+tools/stamp-version.sh --set 1.5.1   # 注入版本号后再编译
 ```
 
-版本号唯一来源是 `CHANGELOG.md` 顶部的小节标题，用 `tools/stamp-version.sh` 注入 `src/version.h`，
-再由 `res/xpsend.rc` 与源码引用宏传播到：程序内版本串、EXE 资源的 `FileVersion`/`ProductVersion`、
-窗口标题、"关于"框、HTTP `User-Agent`、协议 `deviceModel`。
+版本号只存一处：`src/version.h`（由 `tools/stamp-version.sh` 生成，勿手改），`CHANGELOG.md` 顶部小节标题是它的
+人类可读记录，两者必须一致。`res/xpsend.rc` 与源码引用宏把版本传播到：程序内版本串、EXE 资源的
+`FileVersion`/`ProductVersion`、窗口标题、"关于"框、HTTP `User-Agent`、协议 `deviceModel`。
 
 规则与同族项目一致：**修 bug 升 PATCH，加功能/文档升 MINOR，破坏兼容升 MAJOR**；
-版本代码 `versionCode = 主*10000 + 次*100 + 修订`（1.3.3 → 10303）。
+版本代码 `versionCode = 主*10000 + 次*100 + 修订`（1.5.0 → 10500）。
 
 ---
 
@@ -89,7 +89,7 @@ tools/stamp-version.sh --set 1.3.4   # 注入版本号后再编译
 | `POST /api/localsend/{v}/register` | 对方广播后回注册，便于互相显示 |
 | `POST /api/localsend/{v}/prepare-upload` | 申请上传，返回 `sessionId` + 每文件 token |
 | `POST /api/localsend/{v}/upload` | 上传文件体（支持 `Content-Length` 与 `Transfer-Encoding: chunked`、`Expect: 100-continue`） |
-| `POST /api/localsend/{v}/cancel` | 取消会话（按来源 IP 认会话） |
+| `POST /api/localsend/{v}/cancel` | 取消会话（v2 按 `sessionId`，v1 只带 `sessionId` 时按来源 IP 认会话） |
 | `POST /api/localsend/{v}/prepare-download` / `download` | 下载方向（官方 `download:true` 时走这条） |
 | v1 专属 `send-request` / `send` / `cancel` / `show` | 老协议，扁平 map 应答、令牌一次性 |
 | `GET /` | 浏览器分享页 |
@@ -133,11 +133,17 @@ python3 tools/mock_recv.py       # 假接收端，配合 --send 联调
 
 - 提交信息用中文或英文都可以，首行写清"改了什么、为什么"，协议相关改动请附对应自检结果。
 - 一个提交只做一件事；`src/version.h` 由脚本生成，不要混进手工改动。
-- 发版流程：
+- 发版流程（打包已交给 CI，别再手工压 zip）：
   1. 在 `CHANGELOG.md` 顶部加一节（版本号 + 日期 + versionCode + 变更说明与证据）；
-  2. `tools/stamp-version.sh --set x.y.z && tools/build.sh`；
-  3. `XPSend-x.y.z-win32.zip`（`xpsend/` + exe + 文档）与 `XPSend-x.y.z-src.zip` 放到 Release；
-  4. `docs/COMPAT.md` 补本次真机验证记录。
+  2. `tools/stamp-version.sh --set x.y.z && tools/build.sh`，本地实跑一遍；
+  3. 提交后打 tag 并推送：`git tag vX.Y.Z && git push origin vX.Y.Z`——`.github/workflows/build.yml`
+     的 `on.push.tags: ['v*']` 会触发构建，自动产出 `XPSend-x.y.z-win32.zip`（`xpsend.exe` + `xpsend.ini.example`
+     + `LICENSE` + `README.md` + `docs/`）与 `XPSend-x.y.z-src.zip`（`src/ tools/ res/ third_party/ docs/` +
+     `README.md` + `LICENSE` + `xpsend.ini.example`），并建一个 Draft 之外的 Release；
+  4. `generate_release_notes` 生成的是提交标题清单，发完用中文重写正文：
+     `gh api -X PATCH repos/<owner>/<repo>/releases/$(gh api repos/<owner>/<repo>/releases/tags/vX.Y.Z -q .id) -F body=@notes.md`
+     （`gh` 2.4 没有 `gh release edit`，`PATCH .../releases/tags/{tag}` 会 404，必须换成 release `id`）；
+  5. `docs/COMPAT.md` 补本次真机验证记录。
 - 打包内容与 1.3.2 起的 Release 保持一致：win32 包含 `xpsend.exe`、`xpsend.ini.example`、`LICENSE`、`README.md`、`docs/`；源码包含 `src/ tools/ res/ third_party/ docs/` 与 `README.md`、`LICENSE`、`xpsend.ini.example`。
 
 ---

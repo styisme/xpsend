@@ -1,6 +1,7 @@
 ; XPSend 配置文件示例
 ; 复制为 xpsend.ini 放在 xpsend.exe 同目录（程序首次启动会自动生成一份）
-; 本文件用 ANSI/GBK 保存，中文名称不会乱码
+; 程序读写 ini 一律按 ANSI/GBK（GBK 的机器上就是 GBK）；本示例在仓库里存为 UTF-8，
+; 汉字只出现在注释里不影响解析——但如果你要改 alias 之类的中文值，请把文件另存为 ANSI。
 
 [device]
 alias=DESKTOP-XP
@@ -39,4 +40,6 @@ trusted=
 ;           -days 3650 -nodes -subj "/CN=我的电脑"
 
 [info]
-version=1.3.3
+; 下面两行由程序写入，只读；手改无效
+version=1.5.0
+build=（本次构建时间）
