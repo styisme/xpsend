@@ -45,7 +45,7 @@
 - **浏览器分享页**：`GET /` 一页 HTML 列出共享文件，带 HTML 转义与 PIN 表单；对方什么都没装也能下载。
 
 ### 🖥️ Win32 古典界面与桌面集成
-- **141 个导入函数、7 个 DLL**（另有 8 处运行期 `GetProcAddress` 动态解析）：只链 `kernel32 user32 gdi32 comctl32 comdlg32 shell32 advapi32 wsock32`，这些在 Win95 RTM 就存在。
+- **141 个导入函数、7 个 DLL**（另有 7 处运行期 `GetProcAddress` 动态解析）：只链 `kernel32 user32 gdi32 comctl32 comdlg32 shell32 advapi32 wsock32`，这些在 Win95 RTM 就存在。
 - **古典灰对话框**：分组框、列表视图、状态栏，字体跟随系统（95 是 MS Sans Serif，XP 是 Tahoma，7 以后 Segoe UI）。
 - **拖放发送**：文件、多个文件、整个目录拖进窗口即可，目录递归展开。
 - **托盘、开机自启、完成提示音、传输历史**（`history.txt`，制表符分隔）。

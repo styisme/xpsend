@@ -13,7 +13,7 @@
    并在 COMPAT 与开发约束里写明 1.4.1 win32 包内 EXE 的实测值：`246,272` 字节、
    `sha256 3f7ed41596c636261b5e2b347528acfa04770fd51bfd1505284c49beb041514d`。
 3. **导入表**：README 写"195 个系统 API"，COMPAT 写"约 130 个函数"→ `objdump -p` 实测为 **7 个 DLL、141 个导入函数**
-   （另有 8 处运行期 `GetProcAddress`），两处统一。
+   （另有 7 处运行期 `GetProcAddress`，用于 9x 上可能缺失的几个函数），两处统一。
 4. **语言表**：各处"静态表 206 条"→ `tools/gen_lang.py --check` 实测 **224 条 / 224 已译 / 缺 0**，COMPAT 的"206/206"一并改成"224/224"。
 5. **版本号来源**：README 与贡献指南都说"唯一来源是 CHANGELOG.md"，与 `tools/stamp-version.sh` 的注释（唯一来源 `src/version.h`）冲突，
    统一为"存于 `src/version.h`，CHANGELOG 是它的可读记录"。
